@@ -1,21 +1,17 @@
+mod commands;
+mod db;
+
+use db::DbState;
 use tauri::Manager;
 
-/// Commande de test : retourne "pong"
 #[tauri::command]
 fn ping() -> String {
     "pong".to_string()
 }
 
-/// Retourne (et crée) le dossier de données de l'app :
-/// - Linux : ~/.local/share/com.redteam.mindmap
-/// - macOS : ~/Library/Application Support/com.redteam.mindmap
-/// - Windows : %APPDATA%/com.redteam.mindmap
 #[tauri::command]
 fn get_data_dir(app: tauri::AppHandle) -> Result<String, String> {
-    let path = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
+    let path = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     Ok(path.to_string_lossy().to_string())
 }
@@ -23,7 +19,26 @@ fn get_data_dir(app: tauri::AppHandle) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![ping, get_data_dir])
+        .setup(|app| {
+            // Initialisation SQLite au démarrage
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("dossier de données indisponible");
+            let db_path = data_dir.join("redteam.db");
+            let conn = db::init_db(&db_path).expect("échec d'initialisation SQLite");
+            app.manage(DbState(std::sync::Mutex::new(conn)));
+            println!("[db] SQLite ouvert : {}", db_path.display());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            ping,
+            get_data_dir,
+            commands::audits::list_audits,
+            commands::audits::get_audit,
+            commands::audits::create_audit,
+            commands::audits::delete_audit,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
