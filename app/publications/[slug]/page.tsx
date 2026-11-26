@@ -1,5 +1,5 @@
 import { Mdx } from "@/features/mdx/Mdx";
-import { getPublication } from "@/lib/publications";
+import { getPublication, getPublications } from "@/lib/publications";
 import { generateToc, TocItem } from "@/lib/tableofcontents";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -7,6 +7,11 @@ import { TableOfContents } from "@/components/TableOfContents";
 import GitTimeline from "@/components/GitTimeline";
 
 export const dynamic = "force-static";
+
+export const generateStaticParams = async () => {
+  const publications = await getPublications();
+  return publications.map((pub) => ({ slug: pub.slug }));
+};
 
 export const generateMetadata = async (props: {
   params: { slug: string } | Promise<{ slug: string }>;

@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import ReactFlow, {
   Background,
+  BackgroundVariant,
   MiniMap,
   Panel,
   useNodesState,
@@ -321,7 +322,7 @@ export default function Mindmap() {
         {/* BACKGROUND DYNAMIQUE */}
         <Background
           color="#4A4840" // Couleur plus claire que #32302A pour augmenter le contraste
-          variant="dots"
+          variant={'dots' as BackgroundVariant}
           gap={40}        // Garde l'espacement large style Arcadia
           size={2}        // Augmente la taille de 1 à 2 pour qu'ils survivent au dézoom
           style={{ backgroundColor: '#1A1816' }}
