@@ -8,6 +8,7 @@ import {
   isTauri,
   listAudits,
 } from "@/lib/tauri/audits";
+import Link from "next/link";
 
 export default function AuditsPage() {
   const [audits, setAudits] = useState<Audit[]>([]);
@@ -76,7 +77,7 @@ export default function AuditsPage() {
 
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
 
-      {!ready ? (
+            {!ready ? (
         <p className="text-muted-foreground text-sm">Chargement…</p>
       ) : audits.length === 0 ? (
         <p className="text-muted-foreground text-sm">
@@ -89,15 +90,24 @@ export default function AuditsPage() {
               key={a.id}
               className="border-border hover:bg-muted/50 flex items-center justify-between rounded-lg border px-4 py-3 transition-colors"
             >
-              <div>
-                <p className="font-medium">{a.name}</p>
-                <p className="text-muted-foreground text-xs">
-                  {a.client ?? "—"} · {a.status} · créé le{" "}
-                  {new Date(a.created_at).toLocaleDateString()}
-                </p>
-              </div>
+              <Link
+                href={`/audit?id=${a.id}`}
+                className="flex flex-1 items-center justify-between gap-4"
+              >
+                <div>
+                  <p className="font-medium">{a.name}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {a.client ?? "—"} · {a.status} · créé le{" "}
+                    {new Date(a.created_at + "Z").toLocaleDateString("fr-FR")}
+                  </p>
+                </div>
+                <span className="text-muted-foreground shrink-0 text-xs">
+                  Ouvrir →
+                </span>
+              </Link>
+
               <button
-                className="text-muted-foreground hover:text-red-500 text-xs"
+                className="text-muted-foreground hover:text-red-500 ml-4 shrink-0 text-xs"
                 onClick={async () => {
                   await deleteAudit(a.id);
                   await refresh();
