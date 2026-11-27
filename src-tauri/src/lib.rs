@@ -38,6 +38,12 @@ pub fn run() {
             commands::audits::get_audit,
             commands::audits::create_audit,
             commands::audits::delete_audit,
+	    commands::mindmap::get_mindmap,
+    	    commands::mindmap::get_mindmap_techniques,
+    	    commands::mindmap::get_mindmap_relations,
+    	    commands::mindmap::init_mindmap,
+    	    commands::mindmap::update_technique_position,
+    	    commands::mindmap::update_technique_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -5,10 +5,11 @@ use std::sync::Mutex;
 /// État Tauri partagé : la connexion SQLite
 pub struct DbState(pub Mutex<Connection>);
 
-/// Migrations embarquées dans le binaire, appliquées dans l'ordre
 const MIGRATIONS: &[(&str, &str)] = &[
     ("001_initial", include_str!("../../migrations/001_initial.sql")),
+    ("002_mindmap", include_str!("../../migrations/002_mindmap.sql")),
 ];
+
 
 pub fn init_db(db_path: &Path) -> Result<Connection, String> {
     if let Some(parent) = db_path.parent() {
@@ -54,3 +55,4 @@ pub fn init_db(db_path: &Path) -> Result<Connection, String> {
 
     Ok(conn)
 }
+

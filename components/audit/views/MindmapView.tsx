@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -10,6 +10,8 @@ import ReactFlow, {
   useEdgesState,
   Node,
   Edge,
+  OnNodesChange,
+  applyNodeChanges,
 } from "reactflow";
 import "reactflow/dist/style.css";
 
@@ -21,6 +23,15 @@ import MindmapControls from "@/components/mindmap/MindmapControls";
 import TechniquePanel from "@/components/mindmap/TechniquePanel";
 
 import { Audit } from "@/lib/tauri/audits";
+import {
+  getMindmap,
+  getMindmapTechniques,
+  getMindmapRelations,
+  initMindmap,
+  updateTechniquePosition,
+  updateTechniqueStatus,
+} from "@/lib/tauri/mindmap";
+
 import { dataAD } from "@/lib/mindmap/dataAD";
 import { dataAS400 } from "@/lib/mindmap/dataAS400";
 import { dataRedTeam } from "@/lib/mindmap/dataRedTeam";
@@ -37,35 +48,184 @@ export function MindmapView({ audit }: { audit: Audit }) {
   const [selectedTemplate, setSelectedTemplate] = useState("AD");
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  // État initial : clonage profond pour éviter les mutations du template
-  const initial = MAP_TEMPLATES[selectedTemplate];
-  const [nodes, setNodes, onNodesChange] = useNodesState(
-    useMemo(() => JSON.parse(JSON.stringify(initial.nodes)), [selectedTemplate])
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  const mindmapIdRef = useRef<string | null>(null);
+
+  // Charge ou initialise le mindmap depuis SQLite
+  const loadMindmap = useCallback(
+    async (templateName: string) => {
+      setLoading(true);
+      try {
+        let mindmap = await getMindmap(audit.id, templateName);
+
+                if (!mindmap) {
+          // Premier accès : initialise depuis le template
+          const template = MAP_TEMPLATES[templateName];
+
+          // ⬇️ Résout la chaîne de parentNode → coordonnées ABSOLUES
+          const byId = new Map(template.nodes.map((n) => [n.id, n]));
+          const absPos = (n: Node) => {
+            let x = n.position.x;
+            let y = n.position.y;
+            let pid = (n as any).parentNode as string | undefined;
+            let guard = 0;
+            while (pid && guard++ < 10) {
+              const p = byId.get(pid);
+              if (!p) break;
+              x += p.position.x;
+              y += p.position.y;
+              pid = (p as any).parentNode as string | undefined;
+            }
+            return { x, y };
+          };
+
+            const techniques = template.nodes.map((n) => {
+            const pos = absPos(n);
+            return {
+              template_id: n.id,
+              name: n.data?.title || n.data?.label || "Unknown",
+              category: n.data?.category || null,
+              description: n.data?.description || null,
+              status: n.data?.status || "not-tested",
+              severity: n.data?.severity || null,
+              position_x: pos.x,
+              position_y: pos.y,
+              data: JSON.stringify(n),
+            };
+          });
+
+          const relations = template.edges.map((e) => ({
+            source_template_id: e.source,
+            target_template_id: e.target,
+            label: typeof e.label === "string" ? e.label : null, // ⬅️ narrowing
+            animated: e.animated || false,
+            style: JSON.stringify(e.style || {}),
+          }));
+
+          mindmap = await initMindmap(
+            audit.id,
+            templateName,
+            techniques,
+            relations
+          );
+        }
+
+        mindmapIdRef.current = mindmap.id;
+
+        // Charge techniques et relations
+        const [techs, rels] = await Promise.all([
+          getMindmapTechniques(mindmap.id),
+          getMindmapRelations(mindmap.id),
+        ]);
+
+                // Maps de reconstruction : template_id -> db_id, et positions absolues
+        const templateIdToDbId = new Map(techs.map((t) => [t.template_id, t.id]));
+        const absPosById = new Map(
+          techs.map((t) => [t.id, { x: t.position_x ?? 0, y: t.position_y ?? 0 }])
+        );
+
+        const loadedNodes: Node[] = techs.map((t) => {
+          const original = JSON.parse(t.data) as Node;
+          const parentDbId = original.parentNode
+            ? templateIdToDbId.get(original.parentNode as string)
+            : undefined;
+
+          // Position stockée = ABSOLUE ; React Flow attend du RELATIF sous parentNode
+          let position = { x: t.position_x ?? 0, y: t.position_y ?? 0 };
+          if (parentDbId) {
+            const p = absPosById.get(parentDbId)!;
+            position = { x: position.x - p.x, y: position.y - p.y };
+          }
+
+          return {
+            ...original, // ⬅️ restaure style (dimensions du groupe), type, extent, zIndex…
+            id: t.id,
+            position,
+            parentNode: parentDbId,
+            data: { ...(original.data ?? {}), status: t.status, db_id: t.id },
+          } as Node;
+        });
+
+        // Map template_id -> db_id pour les edges
+        const idMap = new Map(techs.map((t) => [t.template_id, t.id]));
+
+        const loadedEdges: Edge[] = rels
+          .map((r) => ({
+            id: r.id,
+            source: idMap.get(
+              techs.find((t) => t.id === r.source_technique_id)?.template_id ||
+                ""
+            )!,
+            target: idMap.get(
+              techs.find((t) => t.id === r.target_technique_id)?.template_id ||
+                ""
+            )!,
+            label: r.label || undefined,
+            animated: r.animated,
+            style: r.style ? JSON.parse(r.style) : {},
+            focusable: false,
+            interactionWidth: 0,
+          }))
+          .filter((e) => e.source && e.target);
+
+        setNodes(loadedNodes);
+        setEdges(loadedEdges);
+      } catch (err) {
+        console.error("Erreur chargement mindmap:", err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [audit.id]
   );
-  const [edges, setEdges, onEdgesChange] = useEdgesState(
-    useMemo(
-      () =>
-        JSON.parse(JSON.stringify(initial.edges)).map((e: Edge) => ({
-          ...e,
-          focusable: false,
-          interactionWidth: 0,
-          style: { ...(e.style ?? {}), opacity: 0 },
-        })),
-      [selectedTemplate]
-    )
-  );
+
+  useEffect(() => {
+    loadMindmap(selectedTemplate);
+  }, [selectedTemplate, loadMindmap]);
 
   const handleSwitchTemplate = (id: string) => {
     setSelectedTemplate(id);
     setSelectedNode(null);
   };
 
+    // Résout la position absolue d'un nœud dans la hiérarchie actuelle
+  const toAbsolute = (id: string, list: Node[]): { x: number; y: number } => {
+    const n = list.find((nn) => nn.id === id);
+    if (!n) return { x: 0, y: 0 };
+    if (!n.parentNode) return { ...n.position };
+    const p = toAbsolute(n.parentNode as string, list);
+    return { x: n.position.x + p.x, y: n.position.y + p.y };
+  };
+
+  const handleNodesChange: OnNodesChange = useCallback(
+    (changes) => {
+      setNodes((nds) => applyNodeChanges(changes, nds));
+
+      changes.forEach((change) => {
+        if (change.type === "position" && change.position && !change.dragging) {
+          // État courant + le changement appliqué, pour résoudre la chaîne parent
+          const list = nodes.map((n) =>
+            n.id === change.id ? { ...n, position: change.position! } : n
+          );
+          const node = list.find((n) => n.id === change.id);
+          if (!node?.data?.db_id) return;
+          const abs = toAbsolute(change.id, list);
+          updateTechniquePosition(node.data.db_id, abs.x, abs.y).catch(
+            console.error
+          );
+        }
+      });
+    },
+    [nodes, setNodes]
+  );
+
   const onNodeClick = useCallback(
     (_: React.MouseEvent, clickedNode: Node) => {
       setSelectedNode(clickedNode);
-      // Pour l'instant, on ne fait pas le focus animation
-      // (on le réintroduit à l'étape suivante une fois la DB en place)
     },
     []
   );
@@ -74,8 +234,12 @@ export function MindmapView({ audit }: { audit: Audit }) {
     setSelectedNode(null);
   }, []);
 
-  const updateNodeStatus = useCallback(
-    (nodeId: string, newStatus: string) => {
+  const handleStatusChange = useCallback(
+    async (nodeId: string, newStatus: string) => {
+      const node = nodes.find((n) => n.id === nodeId);
+      if (!node?.data?.db_id) return;
+
+      // Update local
       setNodes((nds) =>
         nds.map((n) =>
           n.id === nodeId ? { ...n, data: { ...n.data, status: newStatus } } : n
@@ -86,8 +250,15 @@ export function MindmapView({ audit }: { audit: Audit }) {
           ? { ...prev, data: { ...prev.data, status: newStatus } }
           : prev
       );
+
+      // Save to DB
+      try {
+        await updateTechniqueStatus(node.data.db_id, newStatus);
+      } catch (err) {
+        console.error("Erreur sauvegarde statut:", err);
+      }
     },
-    [setNodes]
+    [nodes, setNodes]
   );
 
   const exportSvg = useCallback(() => {
@@ -127,6 +298,16 @@ export function MindmapView({ audit }: { audit: Audit }) {
     }, 50);
   }, [nodes, audit.name, selectedTemplate]);
 
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted-foreground text-sm">
+          Chargement du mindmap...
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative h-full w-full"
@@ -135,12 +316,11 @@ export function MindmapView({ audit }: { audit: Audit }) {
       <ReactFlow
         nodes={nodes}
         edges={edges}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
         nodeTypes={nodeTypes}
-        key={selectedTemplate}
         minZoom={0.01}
         maxZoom={1.5}
         fitView
@@ -231,7 +411,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
         <TechniquePanel
           node={selectedNode}
           onClose={() => setSelectedNode(null)}
-          onStatusChange={updateNodeStatus}
+          onStatusChange={handleStatusChange}
         />
       </ReactFlow>
     </div>
