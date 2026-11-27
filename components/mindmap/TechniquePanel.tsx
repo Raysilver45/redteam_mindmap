@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { ChevronRight, ChevronLeft, ShieldAlert, Terminal, Copy, ChevronDown, RotateCcw } from 'lucide-react';
-import { SidePanelCodeBlock } from '@/components/SidePanelCodeBlock'
+import { SidePanelCodeBlock } from '@/components/mindmap/SidePanelCodeBlock'
 import { SEVERITY_LEVELS } from '@/lib/constants'
 
 interface Command {
