@@ -166,7 +166,12 @@ export function MindmapView({ audit }: { audit: Audit }) {
             )!,
             label: r.label || undefined,
             animated: r.animated,
-            style: r.style ? JSON.parse(r.style) : {},
+            style: {
+              ...(r.style ? JSON.parse(r.style) : {}),
+              opacity: 0,
+              transition: "opacity 0.4s ease",
+              pointerEvents: "none",
+            },
             focusable: false,
             interactionWidth: 0,
           }))
@@ -223,16 +228,218 @@ export function MindmapView({ audit }: { audit: Audit }) {
     [nodes, setNodes]
   );
 
-  const onNodeClick = useCallback(
+    const onNodeClick = useCallback(
     (_: React.MouseEvent, clickedNode: Node) => {
       setSelectedNode(clickedNode);
+      const nodeId = clickedNode.id;
+
+      const getAncestors = (
+        id: string,
+        allEdges: Edge[],
+        depth = 1
+      ): Record<string, number> => {
+        let map: Record<string, number> = {};
+        allEdges
+          .filter((e) => e.target === id)
+          .forEach((e) => {
+            map[e.source] = depth;
+            map = { ...map, ...getAncestors(e.source, allEdges, depth + 1) };
+          });
+        return map;
+      };
+
+      const ancestorsMap = getAncestors(nodeId, edges);
+      const targetNodeIds = edges
+        .filter((e) => e.source === nodeId)
+        .map((e) => e.target);
+
+      const clickX = clickedNode.positionAbsolute?.x ?? clickedNode.position.x;
+      const clickY = clickedNode.positionAbsolute?.y ?? clickedNode.position.y;
+
+      setNodes((nds: Node[]) => {
+        const directParents = Object.entries(ancestorsMap)
+          .filter(([_, depth]) => depth === 1)
+          .sort((a, b) => {
+            const nodeA = nds.find((n) => n.id === a[0]);
+            const nodeB = nds.find((n) => n.id === b[0]);
+            return (nodeA?.position.y ?? 0) - (nodeB?.position.y ?? 0);
+          });
+
+        const numParents = directParents.length;
+        const slotHeight = 150;
+        const totalStackHeight = (numParents - 1) * slotHeight;
+        const startY = clickY - totalStackHeight / 2;
+
+        let currentChildYOffset = 0;
+
+        return nds.map((node: Node) => {
+          const isClicked = node.id === nodeId;
+          const isTarget = targetNodeIds.includes(node.id);
+          const ancestorDepth = ancestorsMap[node.id];
+
+          const commonData = {
+            ...node.data,
+            originalParent: node.parentNode || node.data.originalParent,
+            originalPos: node.data.originalPos || { ...node.position },
+          };
+
+          if (isTarget) {
+            const hasDesc =
+              node.data.description && node.data.description.trim() !== "";
+            const targetY = clickY + currentChildYOffset;
+            currentChildYOffset += hasDesc ? 160 : 70;
+            return {
+              ...node,
+              data: commonData,
+              parentNode: undefined,
+              position: { x: clickX + 450, y: targetY },
+              style: {
+                ...node.style,
+                opacity: 1,
+                zIndex: 1000,
+                boxShadow: "none",
+                transition: "all 0.5s ease-out",
+              },
+            };
+          }
+
+          if (ancestorDepth) {
+            const targetX = clickX - 450 * ancestorDepth;
+            let targetY = node.position.y;
+
+            if (ancestorDepth === 1) {
+              const parentIndex = directParents.findIndex(
+                (p) => p[0] === node.id
+              );
+              targetY = startY + parentIndex * slotHeight;
+            } else {
+              const edgeToChild = edges.find(
+                (e) => e.source === node.id && ancestorsMap[e.target] === 1
+              );
+              if (edgeToChild) {
+                const parentIndex = directParents.findIndex(
+                  (p) => p[0] === edgeToChild.target
+                );
+                targetY = startY + parentIndex * slotHeight;
+              }
+            }
+
+            return {
+              ...node,
+              data: commonData,
+              parentNode: undefined,
+              position: { x: targetX, y: targetY },
+              style: {
+                ...node.style,
+                opacity: 1,
+                zIndex: 10,
+                boxShadow: "none",
+                transition: "all 0.5s ease-out",
+              },
+            };
+          }
+
+          if (isClicked) {
+            return {
+              ...node,
+              data: commonData,
+              style: {
+                ...node.style,
+                opacity: 1,
+                zIndex: 10,
+                boxShadow: "0 0 30px var(--edge-background)",
+              },
+            };
+          }
+
+          const resetStyle = {
+            ...node.style,
+            opacity: 0.05,
+            zIndex: 1,
+            boxShadow: "none",
+          };
+          if (node.data?.originalPos) {
+            return {
+              ...node,
+              parentNode: node.data.originalParent,
+              position: node.data.originalPos,
+              data: {
+                ...node.data,
+                originalPos: undefined,
+                originalParent: undefined,
+              },
+              style: { ...resetStyle, transition: "all 0.5s ease-in-out" },
+            };
+          }
+          return { ...node, data: commonData, style: resetStyle };
+        });
+      });
+
+      const activeIds = [nodeId, ...Object.keys(ancestorsMap), ...targetNodeIds];
+      setEdges((eds: Edge[]) =>
+        eds.map((edge: Edge) => {
+          const isActive =
+            activeIds.includes(edge.source) && activeIds.includes(edge.target);
+          return {
+            ...edge,
+            animated: isActive,
+            focusable: false,
+            interactionWidth: 0,
+            style: {
+              stroke: isActive ? "var(--edge-background)" : "var(--border)",
+              strokeWidth: isActive ? 3 : 1,
+              opacity: isActive ? 1 : 0,
+              transition: "opacity 0.4s ease",
+              pointerEvents: "none",
+            },
+          };
+        })
+      );
     },
-    []
+    [setEdges, setNodes, edges]
   );
 
   const onPaneClick = useCallback(() => {
     setSelectedNode(null);
-  }, []);
+    setNodes((nds: Node[]) =>
+      nds.map((node) => {
+        if (node.data && node.data.originalPos) {
+          return {
+            ...node,
+            parentNode: node.data.originalParent,
+            position: node.data.originalPos,
+            data: {
+              ...node.data,
+              originalPos: undefined,
+              originalParent: undefined,
+            },
+            style: {
+              ...node.style,
+              opacity: 1,
+              zIndex: 1,
+              boxShadow: "none",
+              transition: "all 0.5s ease-in-out",
+            },
+          };
+        }
+        return { ...node, style: { ...node.style, opacity: 1, boxShadow: "none" } };
+      })
+    );
+    setEdges((eds: Edge[]) =>
+      eds.map((edge) => ({
+        ...edge,
+        animated: false,
+        style: {
+          stroke: "var(--muted-foreground)",
+          strokeWidth: 1,
+          opacity: 0,
+          strokeDasharray: "none",
+          transition: "opacity 0.4s ease",
+          pointerEvents: "none",
+        },
+      }))
+    );
+  }, [setNodes, setEdges]);
 
   const handleStatusChange = useCallback(
     async (nodeId: string, newStatus: string) => {
@@ -308,112 +515,116 @@ export function MindmapView({ audit }: { audit: Audit }) {
     );
   }
 
-  return (
-    <div
-      className="relative h-full w-full"
-      style={{ backgroundColor: "var(--background)" }}
-    >
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={handleNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={onNodeClick}
-        onPaneClick={onPaneClick}
-        nodeTypes={nodeTypes}
-        minZoom={0.01}
-        maxZoom={1.5}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
+    return (
+    <div className="flex h-full w-full">
+      {/* Canvas : prend tout l'espace disponible */}
+      <div
+        className="relative h-full flex-1"
+        style={{ backgroundColor: "var(--background)" }}
       >
-        {/* Template selector */}
-        <Panel position="top-center">
-          <div className="border-border bg-card flex gap-1 rounded-lg border p-1 shadow-lg">
-            {Object.keys(MAP_TEMPLATES).map((tpl) => (
-              <button
-                key={tpl}
-                onClick={() => handleSwitchTemplate(tpl)}
-                className={`rounded-md px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${
-                  selectedTemplate === tpl
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted"
-                }`}
-              >
-                {tpl}
-              </button>
-            ))}
-          </div>
-        </Panel>
-
-        {/* Export SVG */}
-        <Panel
-          position="bottom-left"
-          style={{ marginLeft: "170px", marginBottom: "20px" }}
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={handleNodesChange}
+          onEdgesChange={onEdgesChange}
+          onNodeClick={onNodeClick}
+          onPaneClick={onPaneClick}
+          nodeTypes={nodeTypes}
+          minZoom={0.01}
+          maxZoom={1.5}
+          fitView
+          fitViewOptions={{ padding: 0.2 }}
         >
-          <button
-            onClick={exportSvg}
-            disabled={isExporting}
-            className={`border-border flex items-center gap-2.5 rounded p-2.5 border shadow-xl backdrop-blur-sm transition-all ${
-              isExporting
-                ? "bg-muted cursor-not-allowed opacity-50"
-                : "bg-card text-muted-foreground hover:border-primary/50"
-            }`}
-          >
-            <div className="text-primary">
-              {isExporting ? (
-                <div className="border-primary h-[18px] w-[18px] animate-spin rounded-full border-2 border-t-transparent" />
-              ) : (
-                <svg
-                  className="h-[18px] w-[18px]"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+          {/* Template selector */}
+          <Panel position="top-center">
+            <div className="border-border bg-card flex gap-1 rounded-lg border p-1 shadow-lg">
+              {Object.keys(MAP_TEMPLATES).map((tpl) => (
+                <button
+                  key={tpl}
+                  onClick={() => handleSwitchTemplate(tpl)}
+                  className={`rounded-md px-3 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${
+                    selectedTemplate === tpl
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted"
+                  }`}
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                  />
-                </svg>
-              )}
+                  {tpl}
+                </button>
+              ))}
             </div>
-            <span className="whitespace-nowrap px-1 text-[11px] font-bold tracking-wide">
-              {isExporting ? "GÉNÉRATION..." : "EXPORT SVG"}
-            </span>
-          </button>
-        </Panel>
+          </Panel>
 
-        <Background
-          color="#4A4840"
-          variant={BackgroundVariant.Dots}
-          gap={40}
-          size={2}
-          style={{ backgroundColor: "#1A1816" }}
-        />
+          {/* Export SVG */}
+          <Panel
+            position="bottom-left"
+            style={{ marginLeft: "170px", marginBottom: "20px" }}
+          >
+            <button
+              onClick={exportSvg}
+              disabled={isExporting}
+              className={`border-border flex items-center gap-2.5 rounded p-2.5 border shadow-xl backdrop-blur-sm transition-all ${
+                isExporting
+                  ? "bg-muted cursor-not-allowed opacity-50"
+                  : "bg-card text-muted-foreground hover:border-primary/50"
+              }`}
+            >
+              <div className="text-primary">
+                {isExporting ? (
+                  <div className="border-primary h-[18px] w-[18px] animate-spin rounded-full border-2 border-t-transparent" />
+                ) : (
+                  <svg
+                    className="h-[18px] w-[18px]"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                    />
+                  </svg>
+                )}
+              </div>
+              <span className="whitespace-nowrap px-1 text-[11px] font-bold tracking-wide">
+                {isExporting ? "GÉNÉRATION..." : "EXPORT SVG"}
+              </span>
+            </button>
+          </Panel>
 
-        <MindmapControls />
+          <Background
+            color="#4A4840"
+            variant={BackgroundVariant.Dots}
+            gap={40}
+            size={2}
+            style={{ backgroundColor: "#1A1816" }}
+          />
 
-        <MiniMap
-          nodeColor="var(--primary)"
-          maskColor="var(--map-overlay)"
-          position="bottom-left"
-          className="!m-4 !mb-20"
-          style={{
-            backgroundColor: "var(--card)",
-            border: "1px solid var(--border)",
-            borderRadius: "var(--radius-md)",
-            width: 150,
-            height: 100,
-          }}
-        />
+          <MindmapControls />
 
-        <TechniquePanel
-          node={selectedNode}
-          onClose={() => setSelectedNode(null)}
-          onStatusChange={handleStatusChange}
-        />
-      </ReactFlow>
+          <MiniMap
+            nodeColor="var(--primary)"
+            maskColor="var(--map-overlay)"
+            position="bottom-left"
+            className="!m-4 !mb-20"
+            style={{
+              backgroundColor: "var(--card)",
+              border: "1px solid var(--border)",
+              borderRadius: "var(--radius-md)",
+              width: 150,
+              height: 100,
+            }}
+          />
+        </ReactFlow>
+      </div>
+
+      {/* Panel : glisse depuis la droite */}
+      <TechniquePanel
+        node={selectedNode}
+        onClose={() => setSelectedNode(null)}
+        onStatusChange={handleStatusChange}
+      />
     </div>
   );
 }

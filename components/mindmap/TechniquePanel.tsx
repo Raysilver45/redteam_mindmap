@@ -20,7 +20,6 @@ export default function SidePanel({
     onClose: () => void;
     onStatusChange: (nodeId: string, newStatus: string) => void;
 }) {
-    const [isExpanded, setIsExpanded] = useState(true);
     const [selectedTool, setSelectedTool] = useState<string | null>(null);
     const [isToolsOpen, setIsToolsOpen] = useState(false);
 
@@ -247,46 +246,29 @@ export default function SidePanel({
         );
     };
 
-    const getTranslateX = () => {
-        if (!isOpen) return 'translate-x-full';
-        if (!isExpanded) return 'translate-x-[calc(100%-48px)]';
-        return 'translate-x-0';
-    };
-
     return (
         <div
-            className={`fixed right-0 transition-transform duration-500 ease-in-out border-l border-border/30 ${getTranslateX()}`}
-            style={{
-                top: '64px',
-                height: 'calc(100vh - 64px)',
-                width: '450px',
-                zIndex: 9999,
-                backgroundColor: 'var(--card)',
-                backdropFilter: 'blur(20px)',
-            }}
-        >
-            {isOpen && (
-                <button
-                    onClick={() => setIsExpanded(!isExpanded)}
-                    className="absolute -left-4 top-1/2 -translate-y-1/2 bg-card text-primary p-1.5 rounded-full border border-border/50 hover:scale-110 transition-all z-[1001] shadow-lg cursor-pointer"
-                >
-                    {isExpanded ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                </button>
-            )}
-
-            <div className="flex flex-col h-full w-full">
+    className={`h-full shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out will-change-[width] ${
+        isOpen ? "w-[450px] border-l border-border/30" : "w-0"
+    }`}
+    style={{
+        backgroundColor: 'var(--card)',
+        backdropFilter: 'blur(20px)',
+    }}
+>
+            <div className="flex h-full w-[450px] flex-col">
                 {/* Header */}
-                <div className="p-6 border-b border-border/10 bg-black/10">
+                <div className="border-b border-border/10 bg-black/10 p-6">
                     <div className="flex items-center gap-4">
-                        <div className="p-2 bg-primary/10 rounded-lg shrink-0 border border-primary/20">
+                        <div className="border-primary/20 bg-primary/10 shrink-0 rounded-lg border p-2">
                             <ShieldAlert className="text-primary" size={24} />
                         </div>
-                        {isExpanded && (
+                        {isOpen && (
                             <div className="min-w-0">
-                                <h3 className="font-bold text-lg text-foreground truncate  uppercase tracking-tight pr-2">
+                                <h3 className="truncate pr-2 text-lg font-bold uppercase tracking-tight text-foreground">
                                     {node?.data?.title || node?.data?.label || "Unknown"}
                                 </h3>
-                                <p className="text-[10px] text-primary italic font-mono uppercase tracking-widest">
+                                <p className="font-mono text-[10px] uppercase italic tracking-widest text-primary">
                                     {node?.parentNode
                                         ? `${node.parentNode}`
                                         :  "Analyse"}
@@ -296,7 +278,7 @@ export default function SidePanel({
                     </div>
                 </div>
 
-                {isExpanded && (
+                {isOpen && (
                     <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
                         <div className="space-y-12">
                             <section className="flex gap-4 items-start">
@@ -419,7 +401,7 @@ export default function SidePanel({
                     </div>
                 )}
 
-                {isExpanded && (
+                {isOpen && (
                     <div className="p-6 mt-auto border-t border-border/10 bg-black/20">
                         <button onClick={onClose} className="w-full py-3 bg-foreground/5 hover:bg-primary/20 text-foreground/60 hover:text-foreground border border-border/10 hover:border-primary/50 rounded-lg text-[11px] font-bold transition-all uppercase tracking-widest cursor-pointer">Close</button>
                     </div>
