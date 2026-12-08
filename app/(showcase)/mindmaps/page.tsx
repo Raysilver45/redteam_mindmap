@@ -17,14 +17,14 @@ import 'reactflow/dist/style.css';
 import { toSvg } from 'html-to-image';
 import { getNodesBounds } from 'reactflow';
 
-import FlowsintNode from '@/components/ui/mindmap_nodes';
-import { dataAD } from '@/lib/mindmap_data';
-import { dataAS400 } from '@/lib/mindmap_as400';
-import { dataRedTeam } from '@/lib/mindmap_redteam';
+import FlowsintNode from '@/components/mindmap/FlowsintNode';
+import { dataAD } from '@/lib/mindmap/dataAD';
+import { dataAS400 } from '@/lib/mindmap/dataAS400';
+import { dataRedTeam } from '@/lib/mindmap/dataRedTeam';
 
 import SlidingTabs from '@/components/SlidingTabs';
-import SidePanel from '@/components/SidePanel';
-import MindmapControls from '@/components/ui/mindmap_controls';
+import TechniquePanel from '@/components/mindmap/TechniquePanel';
+import MindmapControls from '@/components/mindmap/MindmapControls';
 
 const nodeTypes = {
   flowsintNode: FlowsintNode,
@@ -466,7 +466,7 @@ Select any node to access technical insights and explore various exploitation me
           </div>
         </Panel>
 
-        <SidePanel
+        <TechniquePanel
           node={selectedNode}
           onClose={() => setSelectedNode(null)}
           onStatusChange={updateNodeStatus}
