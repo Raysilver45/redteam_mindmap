@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Handle, Position } from 'reactflow';
 import {
     CheckCircle2,
@@ -7,7 +7,12 @@ import {
     ShieldUser,
 } from 'lucide-react';
 
-export default function FlowsintNode({ data }: any) {
+// components/mindmap/FlowsintNode.tsx
+import { bumpRender } from "@/lib/dev/perf";
+
+
+function FlowsintNode({ data }: any) {
+    bumpRender("FlowsintNode"); 
     const sourceColor = data.sourceColor || 'var(--primary)';
     const targetColor = data.targetColor;
     const hasDescription = data.description && data.description.trim() !== "";
@@ -100,3 +105,8 @@ export default function FlowsintNode({ data }: any) {
         </div>
     );
 }
+
+export default memo(
+    FlowsintNode,
+    (a, b) => a.id === b.id && a.data === b.data && a.selected === b.selected
+);

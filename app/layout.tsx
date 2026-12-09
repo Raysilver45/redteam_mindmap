@@ -6,6 +6,7 @@ import Navigation from "@/components/NavBar";
 import Footer from "@/components/Footer";
 import localFont from 'next/font/local';
 import { DevCheck } from "@/components/DevCheck";
+import { PerfHud } from "@/components/dev/PerfHud";
 
 // 1. Correction des chemins et des styles
 const riantDisplay = localFont({
@@ -84,6 +85,7 @@ export default function RootLayout({
             {children}
           </ThemeProvider>
           <DevCheck />
+          <PerfHud />
       </body>
     </html>
   );

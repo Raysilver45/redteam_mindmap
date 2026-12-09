@@ -4,6 +4,8 @@ import { ChevronRight, ChevronLeft, ShieldAlert, Terminal, Copy, ChevronDown, Ro
 import { SidePanelCodeBlock } from '@/components/mindmap/SidePanelCodeBlock'
 import { SEVERITY_LEVELS } from '@/lib/constants'
 
+import { bumpRender } from "@/lib/dev/perf";
+
 interface Command {
     tool: string;
     label?: string;
@@ -14,12 +16,18 @@ interface Command {
 export default function SidePanel({
     node,
     onClose,
-    onStatusChange
-}: {
+    onStatusChange,
+    relations,
+    onNavigate,
+}: 
+{
     node: any;
     onClose: () => void;
     onStatusChange: (nodeId: string, newStatus: string) => void;
+    relations?: { prerequisites: { id: string; title: string }[]; next: { id: string; title: string }[] };
+    onNavigate?: (id: string) => void;
 }) {
+    bumpRender("TechniquePanel");
     const [selectedTool, setSelectedTool] = useState<string | null>(null);
     const [isToolsOpen, setIsToolsOpen] = useState(false);
 
@@ -281,6 +289,46 @@ export default function SidePanel({
                 {isOpen && (
                     <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
                         <div className="space-y-12">
+                                                        {relations && (relations.prerequisites.length > 0 || relations.next.length > 0) && (
+                                <section className="space-y-4">
+                                    {relations.prerequisites.length > 0 && (
+                                        <div>
+                                            <h4 className="text-[10px] font-black text-foreground/60 uppercase tracking-[0.3em] mb-2">
+                                                Prérequis
+                                            </h4>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {relations.prerequisites.map((r) => (
+                                                    <button
+                                                        key={r.id}
+                                                        onClick={() => onNavigate?.(r.id)}
+                                                        className="border-border/20 bg-background/40 hover:border-primary/40 hover:text-primary rounded-[0.4rem] border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors"
+                                                    >
+                                                        {r.title}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {relations.next.length > 0 && (
+                                        <div>
+                                            <h4 className="text-[10px] font-black text-foreground/60 uppercase tracking-[0.3em] mb-2">
+                                                Ouvre la voie vers
+                                            </h4>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {relations.next.map((r) => (
+                                                    <button
+                                                        key={r.id}
+                                                        onClick={() => onNavigate?.(r.id)}
+                                                        className="border-border/20 bg-background/40 hover:border-primary/40 hover:text-primary rounded-[0.4rem] border px-2 py-1 text-[10px] font-bold uppercase tracking-wider transition-colors"
+                                                    >
+                                                        {r.title}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </section>
+                            )}
                             <section className="flex gap-4 items-start">
                                 <div className="flex-1 flex flex-col min-h-[110px]">
                                     <h4 className="text-[10px] font-black text-foreground/60 uppercase tracking-[0.3em] mb-3">

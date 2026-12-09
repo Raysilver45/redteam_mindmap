@@ -252,3 +252,23 @@ html {
 .transition-all-custom {
   transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* ===== OPT-1 : états visuels sur wrappers, pas dans les données ===== */
+.react-flow__node.anim-move { transition: transform .45s ease-out, opacity .3s ease; }
+.react-flow__node.dragging { transition: opacity .3s ease; } /* pas de transition transform pendant le drag */
+.react-flow__node.is-dim { opacity: .06; }
+.react-flow__node.is-focus { z-index: 10; }
+.react-flow__node.is-target { z-index: 1000; }
+
+/* glow = pseudo-élément dont on anime l'opacity (composite), pas un box-shadow animé */
+.react-flow__node.anim-move::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 8px;
+  box-shadow: 0 0 30px var(--edge-background);
+  pointer-events: none; opacity: 0; transition: opacity .3s ease;
+}
+.react-flow__node.is-focus::after { opacity: 1; }
+
+.react-flow__edge { pointer-events: none; opacity: 0; transition: opacity .3s ease; }
+.react-flow__edge.is-active { opacity: 1; }
+.react-flow__edge .react-flow__edge-path { stroke: var(--muted-foreground); stroke-width: 1; }
+.react-flow__edge.is-active .react-flow__edge-path { stroke: var(--edge-background); stroke-width: 3; }
