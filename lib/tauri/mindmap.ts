@@ -92,6 +92,15 @@ export const updateTechniquePosition = (
     },
   });
 
+export interface PositionUpdate {
+  technique_id: string;
+  position_x: number;
+  position_y: number;
+}
+
+export const updateTechniquePositions = (req: PositionUpdate[]) =>
+  invoke<void>("update_technique_positions", { req });
+
 export const updateTechniqueStatus = (techniqueId: string, status: string) =>
   invoke<void>("update_technique_status", {
     req: {

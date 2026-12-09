@@ -78,6 +78,13 @@ pub struct UpdateTechniquePosition {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct PositionUpdate {
+    pub technique_id: String,
+    pub position_x: f64,
+    pub position_y: f64,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct UpdateTechniqueStatus {
     pub technique_id: String,
     pub status: String,
@@ -273,6 +280,34 @@ pub fn update_technique_position(
         params![req.position_x, req.position_y, req.technique_id],
     )
     .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Sauvegarde batchée des positions : une seule transaction SQLite par rafale
+#[tauri::command]
+pub fn update_technique_positions(
+    state: State<DbState>,
+    req: Vec<PositionUpdate>,
+) -> Result<(), String> {
+    if req.is_empty() {
+        return Ok(());
+    }
+    let mut db = state.0.lock().map_err(|e| e.to_string())?;
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    {
+        let mut stmt = tx
+            .prepare(
+                "UPDATE mindmap_techniques
+                 SET position_x = ?1, position_y = ?2, updated_at = CURRENT_TIMESTAMP
+                 WHERE id = ?3",
+            )
+            .map_err(|e| e.to_string())?;
+        for p in &req {
+            stmt.execute(params![p.position_x, p.position_y, p.technique_id])
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
     Ok(())
 }
 

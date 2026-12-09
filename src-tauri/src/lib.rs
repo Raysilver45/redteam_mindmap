@@ -43,6 +43,7 @@ pub fn run() {
     	    commands::mindmap::get_mindmap_relations,
     	    commands::mindmap::init_mindmap,
     	    commands::mindmap::update_technique_position,
+            commands::mindmap::update_technique_positions,
     	    commands::mindmap::update_technique_status,
         ])
         .run(tauri::generate_context!())

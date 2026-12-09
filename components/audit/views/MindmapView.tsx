@@ -32,6 +32,7 @@ import {
   initMindmap,
   updateTechniquePosition,
   updateTechniqueStatus,
+  updateTechniquePositions,
 } from "@/lib/tauri/mindmap";
 import { computeScope, ScopeExpand } from "@/lib/mindmap/scope";
 
@@ -80,6 +81,8 @@ export function MindmapView({ audit }: { audit: Audit }) {
   const scopeRef = useRef<string[]>([]);
   const expandRef = useRef<ScopeExpand>(NO_EXPAND);
   const didInitRef = useRef(false);
+  const pendingSavesRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const lodRef = useRef<"high" | "mid" | "low">("high");
   const [lod, setLod] = useState<"high" | "mid" | "low">("high");
@@ -118,6 +121,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
   // Projette une vue : complète (stack vide) ou sujet (dernier id du stack)
   const applyScope = useCallback(
     (stack: string[], exp: ScopeExpand = NO_EXPAND) => {
+      flushPositions();
       const g = graphRef.current;
       if (!g) return;
       const rootId = stack[stack.length - 1];
@@ -275,6 +279,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
 
     useEffect(() => {
     if (loading || !graphRef.current || didInitRef.current) return;
+    
     didInitRef.current = true;
     const wanted = initialNodeRef.current;
     if (wanted && graphRef.current.nodes.some((n) => n.id === wanted)) applyScope([wanted]);
@@ -282,6 +287,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
 
 
   const handleSwitchTemplate = (id: string) => {
+    flushPositions();
     setSelectedTemplate(id);
     setSelectedNode(null);
   };
@@ -295,28 +301,46 @@ export function MindmapView({ audit }: { audit: Audit }) {
     }
   }, []);
 
-  // Drag/sauvegarde UNIQUEMENT en vue complète
-  const handleNodesChange: OnNodesChange = useCallback(
-    (changes) => {
-      setNodes((nds) => applyNodeChanges(changes, nds));
-      if (scopeRef.current.length) return;
-      changes.forEach((change) => {
-        if (change.type === "position" && change.position && !change.dragging) {
-          const list = nodesRef.current.map((n) =>
-            n.id === change.id ? { ...n, position: change.position! } : n
-          );
-          const node = list.find((n) => n.id === change.id);
-          if (!node?.data?.db_id) return;
-          const abs = toAbsolute(change.id, list);
-          const g = graphRef.current;
-          if (g)
-            g.nodes = g.nodes.map((n) => (n.id === node.id ? { ...n, position: abs } : n));
-          updateTechniquePosition(node.data.db_id, abs.x, abs.y).catch(console.error);
-        }
-      });
-    },
-    [setNodes]
-  );
+  // 1. flushPositions EN PREMIER
+const flushPositions = useCallback(() => {
+  if (flushTimerRef.current) {
+    clearTimeout(flushTimerRef.current);
+    flushTimerRef.current = null;
+  }
+  const pending = pendingSavesRef.current;
+  if (pending.size === 0) return;
+  const batch = [...pending.entries()].map(([technique_id, p]) => ({
+    technique_id,
+    position_x: p.x,
+    position_y: p.y,
+  }));
+  pending.clear();
+  updateTechniquePositions(batch).catch(console.error);
+}, []);
+
+// 2. handleNodesChange APRÈS
+const handleNodesChange: OnNodesChange = useCallback(
+  (changes) => {
+    setNodes((nds) => applyNodeChanges(changes, nds));
+    if (scopeRef.current.length) return;
+    changes.forEach((change) => {
+      if (change.type === "position" && change.position && !change.dragging) {
+        const list = nodesRef.current.map((n) =>
+          n.id === change.id ? { ...n, position: change.position! } : n
+        );
+        const node = list.find((n) => n.id === change.id);
+        if (!node?.data?.db_id) return;
+        const abs = toAbsolute(change.id, list);
+        const g = graphRef.current;
+        if (g) g.nodes = g.nodes.map((n) => (n.id === node.id ? { ...n, position: abs } : n));
+        pendingSavesRef.current.set(node.data.db_id, abs);
+        if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = setTimeout(flushPositions, 400);  // maintenant accessible
+      }
+    });
+  },
+  [setNodes, flushPositions]  // dépendance OK maintenant
+);
 
     // SELECT : mise en avant des liens, zéro navigation (pattern svg.dim / .hl de Floorplan)
   const applyHighlight = useCallback(
