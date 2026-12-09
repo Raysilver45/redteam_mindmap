@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Terminal, Copy, Check } from 'lucide-react';
-import { createHighlighter } from "shiki";
+import { createHighlighter, Highlighter } from "shiki";
 
 interface SidePanelCodeBlockProps {
     cmd: {
@@ -11,16 +11,26 @@ interface SidePanelCodeBlockProps {
     };
 }
 
+// Cache global du highlighter (singleton)
+let highlighterPromise: Promise<Highlighter> | null = null;
+
+const getHighlighter = () => {
+    if (!highlighterPromise) {
+        highlighterPromise = createHighlighter({
+            themes: ["github-dark-high-contrast"],
+            langs: ["bash", "sh", "powershell"],
+        });
+    }
+    return highlighterPromise;
+};
+
 export const SidePanelCodeBlock = ({ cmd }: SidePanelCodeBlockProps) => {
     const [copied, setCopied] = useState(false);
     const codeRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const highlight = async () => {
-            const highlighter = await createHighlighter({
-                themes: ["github-dark-high-contrast"],
-                langs: ["bash", "sh", "powershell"],
-            });
+            const highlighter = await getHighlighter();
 
             if (codeRef.current) {
                 const html = highlighter.codeToHtml(cmd.code, {
@@ -29,7 +39,7 @@ export const SidePanelCodeBlock = ({ cmd }: SidePanelCodeBlockProps) => {
                 });
                 codeRef.current.innerHTML = html;
 
-                // Nettoyage du style par défaut de Shiki pour matcher ton UI
+                // Nettoyage du style par défaut de Shiki
                 const pre = codeRef.current.querySelector('pre');
                 if (pre) {
                     pre.style.backgroundColor = 'transparent';

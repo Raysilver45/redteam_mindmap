@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from 'react';
-import ReactFlow, {
+import { useState, useCallback, useEffect, useRef } from "react";import ReactFlow, {
   Background,
+  BackgroundVariant,
   MiniMap,
   Panel,
   useNodesState,
@@ -16,14 +16,14 @@ import 'reactflow/dist/style.css';
 import { toSvg } from 'html-to-image';
 import { getNodesBounds } from 'reactflow';
 
-import FlowsintNode from '@/components/ui/mindmap_nodes';
-import { dataAD } from '@/lib/mindmap_data';
-import { dataAS400 } from '@/lib/mindmap_as400';
-import { dataRedTeam } from '@/lib/mindmap_redteam';
+import FlowsintNode from '@/components/mindmap/FlowsintNode';
+import { dataAD } from '@/lib/mindmap/dataAD';
+import { dataAS400 } from '@/lib/mindmap/dataAS400';
+import { dataRedTeam } from '@/lib/mindmap/dataRedTeam';
 
 import SlidingTabs from '@/components/SlidingTabs';
-import SidePanel from '@/components/SidePanel';
-import MindmapControls from '@/components/ui/mindmap_controls';
+import TechniquePanel from '@/components/mindmap/TechniquePanel';
+import MindmapControls from '@/components/mindmap/MindmapControls';
 
 const nodeTypes = {
   flowsintNode: FlowsintNode,
@@ -50,6 +50,11 @@ export default function Mindmap() {
     }))
   );
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const lodRef = useRef<"high" | "mid" | "low">("high");
+  const [lod, setLod] = useState<"high" | "mid" | "low">("high");
+  const [miniPref, setMiniPref] = useState(true);
 
   const handleSwitchMap = (id: string) => {
     setActiveTab(id);
@@ -321,13 +326,31 @@ export default function Mindmap() {
         {/* BACKGROUND DYNAMIQUE */}
         <Background
           color="#4A4840" // Couleur plus claire que #32302A pour augmenter le contraste
-          variant="dots"
+          variant={'dots' as BackgroundVariant}
           gap={40}        // Garde l'espacement large style Arcadia
           size={2}        // Augmente la taille de 1 à 2 pour qu'ils survivent au dézoom
           style={{ backgroundColor: '#1A1816' }}
         />
 
-        <MindmapControls />
+         <MindmapControls
+            miniVisible={miniPref && lod !== "low"}
+            onToggleMini={() => setMiniPref((v) => !v)}
+          />
+          {lod !== "low" && miniPref && (
+            <MiniMap
+              nodeColor="var(--primary)"
+              maskColor="var(--map-overlay)"
+              position="bottom-left"
+              className="!m-4 !mb-20"
+              style={{
+                backgroundColor: "var(--card)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                width: 150,
+                height: 100,
+              }}
+            />
+          )}
 
         <MiniMap
           nodeColor="var(--primary)"
@@ -465,7 +488,7 @@ Select any node to access technical insights and explore various exploitation me
           </div>
         </Panel>
 
-        <SidePanel
+        <TechniquePanel
           node={selectedNode}
           onClose={() => setSelectedNode(null)}
           onStatusChange={updateNodeStatus}
