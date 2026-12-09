@@ -19,6 +19,7 @@ export default function SidePanel({
     onStatusChange,
     relations,
     onNavigate,
+    onOpenSubject,
 }: 
 {
     node: any;
@@ -26,6 +27,7 @@ export default function SidePanel({
     onStatusChange: (nodeId: string, newStatus: string) => void;
     relations?: { prerequisites: { id: string; title: string }[]; next: { id: string; title: string }[] };
     onNavigate?: (id: string) => void;
+    onOpenSubject?: () => void;
 }) {
     bumpRender("TechniquePanel");
     const [selectedTool, setSelectedTool] = useState<string | null>(null);
@@ -283,6 +285,15 @@ export default function SidePanel({
                                         :  "Analyse"}
                                 </p>
                             </div>
+                        )}
+                        {isOpen && (
+                            <button
+                                onClick={onOpenSubject}
+                                title="Ouvrir la vue sujet autour de ce nœud (Entrée)"
+                                className="ml-auto shrink-0 rounded-md border border-border/20 bg-background/40 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                            >
+                                Vue sujet
+                            </button>
                         )}
                     </div>
                 </div>

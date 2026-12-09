@@ -80,8 +80,14 @@ export function MindmapView({ audit }: { audit: Audit }) {
   const scopeRef = useRef<string[]>([]);
   const expandRef = useRef<ScopeExpand>(NO_EXPAND);
   const didInitRef = useRef(false);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const lodRef = useRef<"high" | "mid" | "low">("high");
+  const [lod, setLod] = useState<"high" | "mid" | "low">("high");
+  const [miniPref, setMiniPref] = useState(true);
   const rfRef = useRef<ReactFlowInstance | null>(null);
   const panelOpen = !!selectedNode;
+
+
 
   // Le canvas ne resize jamais : on re-centre le lot dans la zone libre via un transform animé
   useEffect(() => {
@@ -280,6 +286,15 @@ export function MindmapView({ audit }: { audit: Audit }) {
     setSelectedNode(null);
   };
 
+  const handleMove = useCallback((_: unknown, viewport: { zoom: number }) => {
+    const band = viewport.zoom < 0.35 ? "low" : viewport.zoom < 0.7 ? "mid" : "high";
+    canvasRef.current?.setAttribute("data-lod", band);
+    if (band !== lodRef.current) {
+      lodRef.current = band;
+      setLod(band);
+    }
+  }, []);
+
   // Drag/sauvegarde UNIQUEMENT en vue complète
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
@@ -303,6 +318,36 @@ export function MindmapView({ audit }: { audit: Audit }) {
     [setNodes]
   );
 
+    // SELECT : mise en avant des liens, zéro navigation (pattern svg.dim / .hl de Floorplan)
+  const applyHighlight = useCallback(
+    (nodeId: string | null) => {
+      if (!nodeId) {
+        setNodes((nds) => nds.map((n) => ({ ...n, className: "anim-move", data: n.data })));
+        setEdges((eds) => eds.map((e) => ({ ...e, className: "is-lit", animated: false })));
+        return;
+      }
+      const neigh = new Set<string>([nodeId]);
+      edges.forEach((e) => {
+        if (e.source === nodeId) neigh.add(e.target);
+        if (e.target === nodeId) neigh.add(e.source);
+      });
+      setNodes((nds) =>
+        nds.map((n) => ({
+          ...n,
+          className: `anim-move ${n.id === nodeId ? "is-focus" : neigh.has(n.id) ? "is-hl" : "is-dim"}`,
+          data: n.data,
+        }))
+      );
+      setEdges((eds) =>
+        eds.map((e) => {
+          const on = e.source === nodeId || e.target === nodeId;
+          return { ...e, className: on ? "is-active" : "is-dim", animated: on };
+        })
+      );
+    },
+    [edges, setNodes, setEdges]
+  );
+
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
       if (node.data?.connector) {
@@ -310,34 +355,57 @@ export function MindmapView({ audit }: { audit: Audit }) {
         applyScope(scopeRef.current, { ...expandRef.current, [kind]: true });
         return;
       }
-      const stack = scopeRef.current;
-      applyScope(stack.length ? [...stack, node.id] : [node.id]);
+      if (selectedNode?.id === node.id) {
+        setSelectedNode(null);
+        applyHighlight(null);
+        return;
+      }
+      setSelectedNode(node);
+      applyHighlight(node.id);
+    },
+    [applyScope, applyHighlight, selectedNode]
+  );
+
+  // OPEN : double-clic = vue sujet (pattern open/Enter de Floorplan)
+  const onNodeDoubleClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      if (node.data?.connector) return;
+      applyScope(scopeRef.current.length ? [...scopeRef.current, node.id] : [node.id]);
     },
     [applyScope]
   );
 
-  const onPaneClick = useCallback(() => setSelectedNode(null), []);
+    const onPaneClick = useCallback(() => {
+    setSelectedNode(null);
+    applyHighlight(null);
+  }, [applyHighlight]);
 
   const up = useCallback(() => {
     applyScope(scopeRef.current.slice(0, -1));
   }, [applyScope]);
 
   // Esc : ferme le panel puis remonte ; Backspace : remonte
-  useEffect(() => {
+    useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") {
-        if (selectedNode) setSelectedNode(null);
-        else up();
+        if (selectedNode) {
+          setSelectedNode(null);
+          applyHighlight(null);
+        } else up();
       } else if (e.key === "Backspace") {
         e.preventDefault();
         up();
+      } else if (e.key === "Enter" && selectedNode) {
+        applyScope(
+          scopeRef.current.length ? [...scopeRef.current, selectedNode.id] : [selectedNode.id]
+        );
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedNode, up]);
+  }, [selectedNode, up, applyScope, applyHighlight]);
 
   const handleStatusChange = useCallback(
     async (nodeId: string, newStatus: string) => {
@@ -426,14 +494,22 @@ export function MindmapView({ audit }: { audit: Audit }) {
 
     return (
     <div className="relative h-full w-full overflow-hidden">
-      <div className="absolute inset-0" style={{ backgroundColor: "var(--background)" }}>
+            <div
+        ref={canvasRef}
+        data-lod="high"
+        className="absolute inset-0"
+        style={{ backgroundColor: "var(--background)" }}
+      >
         <ReactFlow
           key={scopeStack.join("|") || "full"}
           nodes={nodes}
           edges={edges}
           onNodesChange={handleNodesChange}
           onNodeClick={onNodeClick}
+          onNodeDoubleClick={onNodeDoubleClick}
           onPaneClick={onPaneClick}
+          onMove={handleMove}
+          onlyRenderVisibleElements={!isExporting}
           onInit={(instance) => { rfRef.current = instance; }}
           nodeTypes={nodeTypes}
           nodesDraggable={!inScope}
@@ -513,7 +589,25 @@ export function MindmapView({ audit }: { audit: Audit }) {
           </Panel>
 
           <Background color="#4A4840" variant={BackgroundVariant.Dots} gap={40} size={2} style={{ backgroundColor: "#1A1816" }} />
-          <MindmapControls />
+          <MindmapControls
+            miniVisible={miniPref && lod !== "low"}
+            onToggleMini={() => setMiniPref((v) => !v)}
+          />
+          {lod !== "low" && miniPref && (
+            <MiniMap
+              nodeColor="var(--primary)"
+              maskColor="var(--map-overlay)"
+              position="bottom-left"
+              className="!m-4 !mb-20"
+              style={{
+                backgroundColor: "var(--card)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                width: 150,
+                height: 100,
+              }}
+            />
+          )}
           <MiniMap
             nodeColor="var(--primary)"
             maskColor="var(--map-overlay)"
@@ -534,6 +628,10 @@ export function MindmapView({ audit }: { audit: Audit }) {
         node={selectedNode}
         onClose={() => setSelectedNode(null)}
         onStatusChange={handleStatusChange}
+        onOpenSubject={() =>
+          selectedNode &&
+          applyScope(scopeRef.current.length ? [...scopeRef.current, selectedNode.id] : [selectedNode.id])
+        }
         relations={relations}
         onNavigate={(id) => applyScope(scopeRef.current.length ? [...scopeRef.current, id] : [id])}
       />

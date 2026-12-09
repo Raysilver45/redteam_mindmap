@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from 'react';
-import ReactFlow, {
+import { useState, useCallback, useEffect, useRef } from "react";import ReactFlow, {
   Background,
   BackgroundVariant,
   MiniMap,
@@ -51,6 +50,11 @@ export default function Mindmap() {
     }))
   );
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const lodRef = useRef<"high" | "mid" | "low">("high");
+  const [lod, setLod] = useState<"high" | "mid" | "low">("high");
+  const [miniPref, setMiniPref] = useState(true);
 
   const handleSwitchMap = (id: string) => {
     setActiveTab(id);
@@ -328,7 +332,25 @@ export default function Mindmap() {
           style={{ backgroundColor: '#1A1816' }}
         />
 
-        <MindmapControls />
+         <MindmapControls
+            miniVisible={miniPref && lod !== "low"}
+            onToggleMini={() => setMiniPref((v) => !v)}
+          />
+          {lod !== "low" && miniPref && (
+            <MiniMap
+              nodeColor="var(--primary)"
+              maskColor="var(--map-overlay)"
+              position="bottom-left"
+              className="!m-4 !mb-20"
+              style={{
+                backgroundColor: "var(--card)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                width: 150,
+                height: 100,
+              }}
+            />
+          )}
 
         <MiniMap
           nodeColor="var(--primary)"

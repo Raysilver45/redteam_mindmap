@@ -277,3 +277,10 @@ html {
 
 @keyframes nodeIn { from { opacity: 0; } }
 .react-flow__node.scope-in { animation: nodeIn .35s ease both; }
+
+/* ===== OPT-4 : niveau de détail piloté par le zoom (attribut data-lod sur le canvas) ===== */
+[data-lod="mid"] .fm-desc { display: none; }
+[data-lod="low"] .fm-desc,
+[data-lod="low"] .fm-labels { display: none; }
+[data-lod="low"] .fm-title { font-size: 16px; white-space: normal; }
+.react-flow__node.is-hl { opacity: 1; }
