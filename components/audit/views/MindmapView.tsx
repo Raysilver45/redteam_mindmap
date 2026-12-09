@@ -13,6 +13,7 @@ import ReactFlow, {
   Edge,
   OnNodesChange,
   applyNodeChanges,
+  ReactFlowInstance,
 } from "reactflow";
 import "reactflow/dist/style.css";
 
@@ -79,6 +80,24 @@ export function MindmapView({ audit }: { audit: Audit }) {
   const scopeRef = useRef<string[]>([]);
   const expandRef = useRef<ScopeExpand>(NO_EXPAND);
   const didInitRef = useRef(false);
+  const rfRef = useRef<ReactFlowInstance | null>(null);
+  const panelOpen = !!selectedNode;
+
+  // Le canvas ne resize jamais : on re-centre le lot dans la zone libre via un transform animé
+  useEffect(() => {
+    const rf = rfRef.current;
+    if (!rf || loading) return;
+    const ns = rf.getNodes();
+    if (!ns.length) return;
+    const b = getNodesBounds(ns);
+    const zoom = rf.getZoom();
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const shift = panelOpen ? 225 / zoom : 0;
+    rf.setCenter(cx + shift, cy, { zoom, duration: 450 });
+  }, [panelOpen, scopeStack, loading]);
+
+  
 
   useEffect(() => { nodesRef.current = nodes; }, [nodes]);
 
@@ -102,7 +121,14 @@ export function MindmapView({ audit }: { audit: Audit }) {
 
       if (!rootId) {
         setNodes(g.nodes.map((n) => ({ ...n, className: "anim-move" })));
-        setEdges(g.edges.map((e) => ({ ...e, className: "is-lit", animated: false })));
+        setEdges(
+          g.edges.map((e) => ({
+            ...e,
+            className: "is-lit",
+            animated: false,
+            style: { ...e.style, opacity: 1, pointerEvents: "none", transition: "opacity .3s ease" },
+          }))
+        );
         setSelectedNode(null);
       } else {
         const res = computeScope(g, rootId, exp);
@@ -213,7 +239,12 @@ export function MindmapView({ audit }: { audit: Audit }) {
             label: r.label || undefined,
             animated: false,
             className: "is-lit",
-            style: { ...(r.style ? JSON.parse(r.style) : {}) },
+            style: {
+              ...(r.style ? JSON.parse(r.style) : {}),
+              opacity: 1,
+              pointerEvents: "none",
+              transition: "opacity .3s ease",
+            },
             focusable: false,
             interactionWidth: 0,
           }))
@@ -393,9 +424,9 @@ export function MindmapView({ audit }: { audit: Audit }) {
 
   const inScope = scopeStack.length > 0;
 
-  return (
-    <div className="flex h-full w-full">
-      <div className="relative h-full flex-1" style={{ backgroundColor: "var(--background)" }}>
+    return (
+    <div className="relative h-full w-full overflow-hidden">
+      <div className="absolute inset-0" style={{ backgroundColor: "var(--background)" }}>
         <ReactFlow
           key={scopeStack.join("|") || "full"}
           nodes={nodes}
@@ -403,6 +434,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
           onNodesChange={handleNodesChange}
           onNodeClick={onNodeClick}
           onPaneClick={onPaneClick}
+          onInit={(instance) => { rfRef.current = instance; }}
           nodeTypes={nodeTypes}
           nodesDraggable={!inScope}
           nodesConnectable={false}
@@ -411,7 +443,6 @@ export function MindmapView({ audit }: { audit: Audit }) {
           fitView
           fitViewOptions={{ padding: 0.2 }}
         >
-          {/* Fil d'Ariane + retour carte complète */}
           <Panel position="top-left">
             <div className="border-border bg-card flex items-center gap-1 rounded-lg border p-1 shadow-lg">
               <button
@@ -428,9 +459,7 @@ export function MindmapView({ audit }: { audit: Audit }) {
                   <button
                     onClick={() => applyScope(scopeStack.slice(0, i + 1))}
                     className={`max-w-[160px] truncate rounded-md px-2 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${
-                      i === scopeStack.length - 1
-                        ? "text-primary"
-                        : "text-muted-foreground hover:bg-muted"
+                      i === scopeStack.length - 1 ? "text-primary" : "text-muted-foreground hover:bg-muted"
                     }`}
                   >
                     {g?.nodes.find((n) => n.id === id)?.data?.title ?? id}

@@ -256,14 +256,15 @@ export default function SidePanel({
 
     return (
         <div
-    className={`h-full shrink-0 overflow-hidden transition-[width] duration-500 ease-in-out will-change-[width] ${
-        isOpen ? "w-[450px] border-l border-border/30" : "w-0"
-    }`}
-    style={{
-        backgroundColor: 'var(--card)',
-        backdropFilter: 'blur(20px)',
-    }}
->
+            aria-hidden={!isOpen}
+            className={`absolute right-0 top-0 z-40 h-full w-[450px] border-l border-border/30 transition-transform duration-500 ease-[cubic-bezier(.16,1,.3,1)] will-change-transform ${
+                isOpen ? "translate-x-0" : "translate-x-full"
+            }`}
+            style={{
+                backgroundColor: 'var(--card)',
+                boxShadow: '-24px 0 64px -24px rgba(0,0,0,.9)',
+            }}
+        >
             <div className="flex h-full w-[450px] flex-col">
                 {/* Header */}
                 <div className="border-b border-border/10 bg-black/10 p-6">

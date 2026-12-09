@@ -117,15 +117,31 @@ export function computeScope(
       data: { title: `+${hiddenAncestors} prérequis`, labels: ["voir"], connector: true, kind: "ancestors" },
     } as Node);
   }
-
-  // --- arêtes internes au lot uniquement ---
+  
   const edges: Edge[] = all.edges
     .filter((e) => lotIds.has(e.source) && lotIds.has(e.target))
-    .map((e) => ({ ...e, className: "is-lit", animated: false }));
+    .map((e) => ({
+      ...e,
+      className: "is-lit",
+      animated: false,
+      style: { ...e.style, opacity: 1, pointerEvents: "none", transition: "opacity .3s ease" },
+    }));
   if (hiddenChildren > 0)
-    edges.push({ id: "__e_more_children__", source: rootId, target: "__more_children__", className: "is-lit" } as Edge);
+    edges.push({
+      id: "__e_more_children__",
+      source: rootId,
+      target: "__more_children__",
+      className: "is-lit",
+      style: { opacity: 1, pointerEvents: "none" },
+    } as Edge);
   if (hiddenAncestors > 0)
-    edges.push({ id: "__e_more_ancestors__", source: "__more_ancestors__", target: rootId, className: "is-lit" } as Edge);
+    edges.push({
+      id: "__e_more_ancestors__",
+      source: "__more_ancestors__",
+      target: rootId,
+      className: "is-lit",
+      style: { opacity: 1, pointerEvents: "none" },
+    } as Edge);
 
   return { nodes: [...placed, ...connectors], edges };
 }

@@ -268,7 +268,12 @@ html {
 }
 .react-flow__node.is-focus::after { opacity: 1; }
 
-.react-flow__edge { pointer-events: none; opacity: 0; transition: opacity .3s ease; }
-.react-flow__edge.is-active { opacity: 1; }
+/* ===== Arêtes : visibilité en style inline, états en classes ===== */
+.react-flow__edge { pointer-events: none; transition: opacity .3s ease; }
+.react-flow__edge.is-dim { opacity: 0; }
+.react-flow__edge.is-lit, .react-flow__edge.is-active { opacity: 1; }
 .react-flow__edge .react-flow__edge-path { stroke: var(--muted-foreground); stroke-width: 1; }
 .react-flow__edge.is-active .react-flow__edge-path { stroke: var(--edge-background); stroke-width: 3; }
+
+@keyframes nodeIn { from { opacity: 0; } }
+.react-flow__node.scope-in { animation: nodeIn .35s ease both; }
