@@ -40,6 +40,7 @@ import { dataAD } from "@/lib/mindmap/dataAD";
 import { dataAS400 } from "@/lib/mindmap/dataAS400";
 import { dataRedTeam } from "@/lib/mindmap/dataRedTeam";
 
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { bumpRender } from "@/lib/dev/perf";
 
 const nodeTypes = { flowsintNode: FlowsintNode };
@@ -87,12 +88,21 @@ export function MindmapView({ audit }: { audit: Audit }) {
   const lodRef = useRef<"high" | "mid" | "low">("high");
   const [lod, setLod] = useState<"high" | "mid" | "low">("high");
   const [miniPref, setMiniPref] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    setCollapsed(localStorage.getItem("ui.sidepanel.collapsed") === "1");
+  }, []);
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((c) => {
+      const n = !c;
+      localStorage.setItem("ui.sidepanel.collapsed", n ? "1" : "0");
+      return n;
+    });
+  }, []);
   const rfRef = useRef<ReactFlowInstance | null>(null);
-  const panelOpen = !!selectedNode;
+  const panelVisible = !!selectedNode && !collapsed;
 
-
-
-  // Le canvas ne resize jamais : on re-centre le lot dans la zone libre via un transform animé
+  // Panneau à GAUCHE : la zone libre est à droite, décalage de signe opposé
   useEffect(() => {
     const rf = rfRef.current;
     if (!rf || loading) return;
@@ -102,9 +112,9 @@ export function MindmapView({ audit }: { audit: Audit }) {
     const zoom = rf.getZoom();
     const cx = b.x + b.width / 2;
     const cy = b.y + b.height / 2;
-    const shift = panelOpen ? 225 / zoom : 0;
+    const shift = panelVisible ? -180 / zoom : 0;
     rf.setCenter(cx + shift, cy, { zoom, duration: 450 });
-  }, [panelOpen, scopeStack, loading]);
+  }, [panelVisible, scopeStack, loading]);
 
   
 
@@ -413,6 +423,15 @@ const handleNodesChange: OnNodesChange = useCallback(
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+            if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) {
+        e.preventDefault();
+        toggleCollapsed();
+        return;
+      }
+      if (e.key === "[") {
+        toggleCollapsed();
+        return;
+      }
       if (e.key === "Escape") {
         if (selectedNode) {
           setSelectedNode(null);
@@ -648,9 +667,31 @@ const handleNodesChange: OnNodesChange = useCallback(
         </ReactFlow>
       </div>
 
+            {/* Languette de bascule, toujours accessible même panneau replié */}
+      <button
+        onClick={toggleCollapsed}
+        title={collapsed ? "Déplier le panneau (Ctrl+B)" : "Replier le panneau (Ctrl+B)"}
+        aria-label={collapsed ? "Déplier le panneau" : "Replier le panneau"}
+        className={`absolute left-0 top-1/2 z-50 flex h-12 w-7 -translate-y-1/2 items-center justify-center rounded-r-full border border-border bg-card text-muted-foreground shadow-lg transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] hover:text-primary ${
+          collapsed ? "translate-x-0" : "translate-x-[360px]"
+        }`}
+      >
+        {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+      </button>
+
       <TechniquePanel
         node={selectedNode}
-        onClose={() => setSelectedNode(null)}
+        collapsed={collapsed}
+        parentTitle={
+          selectedNode?.parentNode
+            ? g?.nodes.find((n) => n.id === selectedNode.parentNode)?.data?.title
+            : undefined
+        }
+        isSubjectRoot={scopeStack[scopeStack.length - 1] === selectedNode?.id}
+        onClose={() => {
+          setSelectedNode(null);
+          applyHighlight(null);
+        }}
         onStatusChange={handleStatusChange}
         onOpenSubject={() =>
           selectedNode &&
